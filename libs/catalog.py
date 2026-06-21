@@ -60,6 +60,9 @@ class IcebergCatalog:
         partition_spec: Optional[PartitionSpec] = None,
         properties: Optional[dict] = None,
     ) -> IcebergTable:
+        ns = table_name.split(".")[0] if "." in table_name else None
+        if ns:
+            self.create_namespace(ns)
         tbl: PyIcebergTable = self._catalog.create_table(
             table_name,
             schema=schema,

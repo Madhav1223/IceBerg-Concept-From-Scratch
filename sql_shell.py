@@ -64,7 +64,7 @@ def parse_type(raw: str) -> IcebergType:
 
 
 def tokenize(line: str) -> list[str]:
-    return re.findall(r"(?:[^\s(),]|\([^)]*\))+", line.strip())
+    return re.findall(r"(?:[^\s(),]|\([^)]*\))+|,", line.strip())
 
 
 def parse_create_table(tokens: list[str]):
@@ -98,7 +98,14 @@ def parse_create_table(tokens: list[str]):
         from pyiceberg.partitioning import PartitionSpec, PartitionField
         from pyiceberg.transforms import IdentityTransform
         part_col = part_col.strip()
-        part_spec = PartitionSpec(PartitionField(name=part_col, transform=IdentityTransform(), source_id=1, field_id=1000))
+        src_id = None
+        for f in fields:
+            if f.name == part_col:
+                src_id = f.field_id
+                break
+        if src_id is None:
+            return None, f"partition column '{part_col}' not found in schema"
+        part_spec = PartitionSpec(PartitionField(name=part_col, transform=IdentityTransform(), source_id=src_id, field_id=1000))
     return ("create_table", full_name, schema, part_spec), None
 
 
@@ -489,11 +496,8 @@ def execute(args, catalog):
                 schema = tbl.schema()
                 for field in spec.fields:
                     src = next((f.name for f in schema.fields if f.field_id == field.source_id), "?")
-                    logger.info(
-                        "Scanning table '%s' | partition: %s (%s) via DuckDB",
-                        full_name, field.name, src,
-                    )
-                logger.info("Ingesting Iceberg data from '%s' into DuckDB query engine ...", tbl.location)
+                    print(f"  [Partition Scan] Scanning partition: {field.name} (source: {src})")
+                print(f"  [Partition Scan] Ingesting Iceberg data from '{tbl.location}' into DuckDB query engine ...")
             data = tbl.scan()
             qe.register_table("_t", data)
             limit_clause = f" LIMIT {limit}" if limit is not None else ""
@@ -656,7 +660,13 @@ def execute(args, catalog):
                 pl_data = pl_data.with_columns(
                     pl.when(mask).then(pl.lit(parsed)).otherwise(pl.col(col)).alias(col)
                 )
-            tbl.overwrite(pl_data.to_arrow(schema=tbl.schema().as_arrow()))
+            arrow_data = pl_data.to_arrow()
+            target_schema = tbl.schema().as_arrow()
+            arrow_data = pa.Table.from_pydict(
+                {c.name: arrow_data.column(c.name).to_pylist() for c in target_schema},
+                schema=target_schema,
+            )
+            tbl.overwrite(arrow_data)
             print(f"  updated {len(matched_idx)} row(s) in '{full_name}'")
 
         else:

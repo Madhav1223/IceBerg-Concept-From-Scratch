@@ -28,7 +28,7 @@ class QueryEngine:
     def show(self, query: str):
         result = self.sql(query)
         df = pl.from_arrow(result.fetch_arrow_table())
-        print(df.to_string(index=False))
+        print(df)
         return result
 
     def fetch_pl(self, query: str) -> pl.DataFrame:

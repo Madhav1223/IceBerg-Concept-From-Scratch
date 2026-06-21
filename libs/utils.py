@@ -119,9 +119,9 @@ class DisplayHelper:
         if data is None:
             print("  (empty)")
         elif hasattr(data, "to_pandas"):
-            print(pl.from_arrow(data).to_string(index=False))
+            print(pl.from_arrow(data))
         elif hasattr(data, "df"):
-            print(pl.from_arrow(data.fetch_arrow_table()).to_string(index=False))
+            print(pl.from_arrow(data.fetch_arrow_table()))
         else:
             print(data)
 
